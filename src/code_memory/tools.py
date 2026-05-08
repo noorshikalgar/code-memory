@@ -78,15 +78,47 @@ def execute_tool(project_root: Path, call: dict[str, Any], settings: ToolSetting
 def extract_tool_calls(response: str) -> list[dict[str, Any]]:
     calls: list[dict[str, Any]] = []
     for match in re_json_blocks(response):
-        try:
-            data = json.loads(match)
-        except json.JSONDecodeError:
-            continue
-        if isinstance(data, dict) and "tool" in data:
-            calls.append(data)
-        elif isinstance(data, list):
-            calls.extend(item for item in data if isinstance(item, dict) and "tool" in item)
+        calls.extend(tool_calls_from_json(match))
+    if calls:
+        return calls
+    for data in raw_json_values(response):
+        calls.extend(tool_calls_from_value(data))
     return calls
+
+
+def tool_calls_from_json(text: str) -> list[dict[str, Any]]:
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return []
+    return tool_calls_from_value(data)
+
+
+def tool_calls_from_value(data: Any) -> list[dict[str, Any]]:
+    if isinstance(data, dict) and "tool" in data:
+        return [data]
+    if isinstance(data, list):
+        return [item for item in data if isinstance(item, dict) and "tool" in item]
+    return []
+
+
+def raw_json_values(text: str) -> list[Any]:
+    decoder = json.JSONDecoder()
+    values = []
+    index = 0
+    while index < len(text):
+        char = text[index]
+        if char not in "[{":
+            index += 1
+            continue
+        try:
+            value, end = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            index += 1
+            continue
+        values.append(value)
+        index += end
+    return values
 
 
 def re_json_blocks(text: str) -> list[str]:

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from code_memory.tools import ToolError, ToolSettings, execute_tool
+from code_memory.tools import ToolError, ToolSettings, execute_tool, extract_tool_calls
 
 
 def copy_fixture(tmp_path: Path) -> Path:
@@ -57,3 +57,22 @@ def test_tools_refuse_paths_outside_project(tmp_path: Path) -> None:
 
     with pytest.raises(ToolError):
         execute_tool(project, {"tool": "read_file", "args": {"path": "../outside.txt"}}, ToolSettings())
+
+
+def test_extract_tool_calls_accepts_raw_json_array() -> None:
+    response = '''I'll create it.
+
+[{"tool": "create_file", "args": {"path": "sample.txt", "content": "joke"}}]
+'''
+
+    calls = extract_tool_calls(response)
+
+    assert calls == [{"tool": "create_file", "args": {"path": "sample.txt", "content": "joke"}}]
+
+
+def test_extract_tool_calls_accepts_raw_json_object() -> None:
+    response = '{"tool": "read_file", "args": {"path": "src/code_memory/tools.py", "limit": 5}}'
+
+    calls = extract_tool_calls(response)
+
+    assert calls[0]["tool"] == "read_file"

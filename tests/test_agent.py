@@ -117,9 +117,9 @@ def test_agent_prompt_prefers_write_tools_when_enabled() -> None:
         allow_bash=False,
     )
 
-    assert "Write tools are enabled" in prompt
+    assert "Write tools: enabled" in prompt
     assert "create_file" in prompt
-    assert "instead of returning a patch" in prompt
+    assert "For creating or editing files" in prompt
 
 
 def test_agent_marks_unparsed_tool_like_response(tmp_path: Path) -> None:

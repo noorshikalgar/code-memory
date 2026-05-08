@@ -114,7 +114,7 @@ def raw_json_values(text: str) -> list[Any]:
         try:
             value, end = decoder.raw_decode(text[index:])
         except json.JSONDecodeError:
-            span = balanced_json_span(text, index)
+            span = balanced_json_span(text, index) or line_json_span(text, index)
             if span:
                 value = decode_lenient_json(text[index:span])
                 if value is not None:
@@ -157,10 +157,61 @@ def balanced_json_span(text: str, start: int) -> int | None:
 
 
 def decode_lenient_json(text: str) -> Any | None:
-    try:
-        return json.loads(escape_literal_newlines_in_strings(text))
-    except json.JSONDecodeError:
+    candidates = [
+        text,
+        escape_literal_newlines_in_strings(text),
+        repair_missing_closers(escape_literal_newlines_in_strings(text)),
+    ]
+    for candidate in candidates:
+        try:
+            return json.loads(candidate)
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
+def line_json_span(text: str, start: int) -> int | None:
+    end = text.find("\n", start)
+    if end == -1:
+        end = len(text)
+    candidate = text[start:end].strip()
+    if '"tool"' not in candidate and "'tool'" not in candidate:
         return None
+    return start + len(candidate)
+
+
+def repair_missing_closers(text: str) -> str:
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and in_string:
+            escaped = True
+            continue
+        if char == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if char in "[{":
+            stack.append("]" if char == "[" else "}")
+        elif stack and char == stack[-1]:
+            stack.pop()
+        elif char in "]}":
+            # Local models often miss an object close before the final array close.
+            while stack and char != stack[-1]:
+                insert_at = text.rfind(char)
+                if insert_at == -1:
+                    break
+                text = text[:insert_at] + stack.pop() + text[insert_at:]
+            if stack and char == stack[-1]:
+                stack.pop()
+    while stack:
+        text += stack.pop()
+    return text
 
 
 def escape_literal_newlines_in_strings(text: str) -> str:

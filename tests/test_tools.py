@@ -90,3 +90,15 @@ Because he used up all his cache!"}}]
 
     assert calls[0]["tool"] == "create_file"
     assert "Because he used up" in calls[0]["args"]["content"]
+
+
+def test_extract_tool_calls_repairs_missing_outer_object_close() -> None:
+    response = '''I'll create it.
+
+[{"tool": "create_file", "args": {"path": "sample.txt", "content": "Why did the developer go broke?\\n\\nBecause he used up all his cache!"}]
+'''
+
+    calls = extract_tool_calls(response)
+
+    assert calls[0]["tool"] == "create_file"
+    assert calls[0]["args"]["path"] == "sample.txt"

@@ -8,18 +8,11 @@ from typing import Callable
 
 from .errors import CodeMemoryError
 from .llm import ChatMessage, LocalProvider
+from .prompts import SYSTEM_PROMPT, build_agent_prompt
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
 from .storage import append_markdown, ensure_memory
-from .tools import TOOL_SPEC, ToolError, ToolSettings, execute_tool, extract_tool_calls
-
-
-AGENT_SYSTEM_PROMPT = """You are code-memory agent, a careful local coding assistant.
-If the task asks for explanation, reading, review, or analysis, answer directly without a patch.
-If the task asks for code changes, return a concise explanation followed by one unified diff patch.
-Only edit files that are relevant to the task and present in the context. Do not invent files unless the task clearly requires them.
-When returning a patch, use standard unified diff format with paths relative to the project root.
-"""
+from .tools import ToolError, ToolSettings, execute_tool, extract_tool_calls
 
 
 class AgentError(CodeMemoryError):
@@ -66,7 +59,7 @@ def run_agent(
     context = retrieve_context(project_root, task, max_lines=max_lines, max_chunks=max_chunks)
     prompt = build_agent_prompt(task, format_context_markdown(context), apply=apply, allow_tool_write=allow_tool_write, allow_bash=allow_bash)
     messages = [
-        ChatMessage(role="system", content=AGENT_SYSTEM_PROMPT),
+        ChatMessage(role="system", content=SYSTEM_PROMPT),
         ChatMessage(role="user", content=prompt),
     ]
     tool_settings = ToolSettings(allow_write=allow_tool_write, allow_bash=allow_bash)
@@ -127,39 +120,6 @@ def run_agent(
 def emit(progress: AgentProgress | None, phase: str, message: str) -> None:
     if progress:
         progress(phase, message)
-
-
-def build_agent_prompt(task: str, context_pack: str, apply: bool, allow_tool_write: bool = False, allow_bash: bool = False) -> str:
-    mode = "The caller may apply your patch automatically." if apply else "Dry-run mode: answer directly for read-only tasks; propose a patch only for change requests."
-    tool_mode = []
-    if allow_tool_write:
-        tool_mode.append("Write tools are enabled. For creating or editing files, call create_file, write_file, append_file, or replace_in_file instead of returning a patch.")
-    else:
-        tool_mode.append("Write tools are disabled. Do not call create_file, write_file, append_file, or replace_in_file.")
-    if allow_bash:
-        tool_mode.append("Bash is enabled for trusted shell commands.")
-    else:
-        tool_mode.append("Bash is disabled. Do not call bash.")
-    return f"""Task:
-{task}
-
-Mode:
-{mode}
-{" ".join(tool_mode)}
-
-Context:
-{context_pack}
-
-Tools:
-{TOOL_SPEC}
-
-Output contract:
-1. If this is a read-only task, answer with Markdown and do not include a diff.
-2. If this is a change task and write tools are enabled, call the appropriate write tool first, then summarize what changed.
-3. If this is a change task and write tools are disabled, briefly explain the intended change and provide exactly one unified diff patch in a fenced diff block.
-4. If you need more information, call tools first. Do not guess when a read_file, list_dir, search, or file_info call would answer the question.
-4. Tool calls must be fenced JSON blocks with no extra prose when you want the tool to run.
-"""
 
 
 def run_tool_calls(project_root: Path, calls: list[dict[str, object]], settings: ToolSettings) -> list[dict[str, object]]:

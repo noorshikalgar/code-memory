@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "code-memory"
+version = "0.1.0"
+description = "Local coding-memory CLI for small local LLM workflows."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [{ name = "code-memory contributors" }]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+code-memory = "code_memory.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

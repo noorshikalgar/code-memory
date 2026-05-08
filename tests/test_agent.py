@@ -122,6 +122,15 @@ def test_agent_prompt_prefers_write_tools_when_enabled() -> None:
     assert "instead of returning a patch" in prompt
 
 
+def test_agent_marks_unparsed_tool_like_response(tmp_path: Path) -> None:
+    project = copy_fixture(tmp_path)
+    provider = FakeProvider('{"tool": "create_file", "args": ')
+
+    result = run_agent(project, "create a file", provider, max_lines=80, max_chunks=2, allow_tool_write=True)
+
+    assert result.unparsed_tool_request
+
+
 def test_agent_recreates_missing_task_memory_file(tmp_path: Path) -> None:
     project = copy_fixture(tmp_path)
     memory = project / ".code-memory"

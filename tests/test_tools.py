@@ -76,3 +76,17 @@ def test_extract_tool_calls_accepts_raw_json_object() -> None:
     calls = extract_tool_calls(response)
 
     assert calls[0]["tool"] == "read_file"
+
+
+def test_extract_tool_calls_accepts_literal_newlines_inside_string() -> None:
+    response = '''I'll create it.
+
+[{"tool": "create_file", "args": {"path": "sample.txt", "content": "Why did the developer go broke?
+
+Because he used up all his cache!"}}]
+'''
+
+    calls = extract_tool_calls(response)
+
+    assert calls[0]["tool"] == "create_file"
+    assert "Because he used up" in calls[0]["args"]["content"]

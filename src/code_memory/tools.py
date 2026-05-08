@@ -114,11 +114,79 @@ def raw_json_values(text: str) -> list[Any]:
         try:
             value, end = decoder.raw_decode(text[index:])
         except json.JSONDecodeError:
+            span = balanced_json_span(text, index)
+            if span:
+                value = decode_lenient_json(text[index:span])
+                if value is not None:
+                    values.append(value)
+                    index = span
+                    continue
             index += 1
             continue
         values.append(value)
         index += end
     return values
+
+
+def balanced_json_span(text: str, start: int) -> int | None:
+    opening = text[start]
+    closing = "]" if opening == "[" else "}"
+    stack = [closing]
+    in_string = False
+    escaped = False
+    for index in range(start + 1, len(text)):
+        char = text[index]
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\" and in_string:
+            escaped = True
+            continue
+        if char == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if char in "[{":
+            stack.append("]" if char == "[" else "}")
+        elif stack and char == stack[-1]:
+            stack.pop()
+            if not stack:
+                return index + 1
+    return None
+
+
+def decode_lenient_json(text: str) -> Any | None:
+    try:
+        return json.loads(escape_literal_newlines_in_strings(text))
+    except json.JSONDecodeError:
+        return None
+
+
+def escape_literal_newlines_in_strings(text: str) -> str:
+    output = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if escaped:
+            output.append(char)
+            escaped = False
+            continue
+        if char == "\\" and in_string:
+            output.append(char)
+            escaped = True
+            continue
+        if char == '"':
+            output.append(char)
+            in_string = not in_string
+            continue
+        if in_string and char == "\n":
+            output.append("\\n")
+            continue
+        if in_string and char == "\r":
+            continue
+        output.append(char)
+    return "".join(output)
 
 
 def re_json_blocks(text: str) -> list[str]:

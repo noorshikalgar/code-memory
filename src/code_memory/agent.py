@@ -39,6 +39,7 @@ class AgentResult:
     test_command: str | None
     test_output: str
     tool_results: list[dict[str, object]]
+    unparsed_tool_request: bool = False
 
 
 def run_agent(
@@ -83,6 +84,7 @@ def run_agent(
         messages.append(ChatMessage(role="assistant", content=response))
         messages.append(ChatMessage(role="user", content=format_tool_results(round_results)))
     patch = extract_unified_diff(response)
+    unparsed_tool_request = not tool_results and looks_like_tool_request(response)
 
     applied = False
     tests_ran = False
@@ -118,6 +120,7 @@ def run_agent(
         test_command=test_command,
         test_output=test_output,
         tool_results=tool_results,
+        unparsed_tool_request=unparsed_tool_request,
     )
 
 
@@ -181,6 +184,10 @@ def format_tool_results(results: list[dict[str, object]]) -> str:
             lines.append(str(result.get("error", "Tool failed.")))
     lines.append("\nUse these results to continue. If enough information is available, produce the final answer.")
     return "\n".join(lines)
+
+
+def looks_like_tool_request(response: str) -> bool:
+    return '"tool"' in response or "'tool'" in response
 
 
 def extract_unified_diff(response: str) -> str:

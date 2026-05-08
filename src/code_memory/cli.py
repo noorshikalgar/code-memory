@@ -284,7 +284,10 @@ def format_agent_result_text(result: object, allow_tool_write: bool = False) -> 
         if result.tool_results:
             lines.append("\nNo patch was returned because the agent used tools instead.")
         elif allow_tool_write:
-            lines.append("\nNo tool call or patch was returned, so no files were changed.")
+            if result.unparsed_tool_request:
+                lines.append("\nThe model returned something that looked like a tool request, but it could not be parsed. No files were changed.")
+            else:
+                lines.append("\nNo tool call or patch was returned, so no files were changed.")
         else:
             lines.append("\nNo patch was returned. For read-only tasks, this is expected.")
     elif not result.applied:
@@ -305,6 +308,7 @@ def format_agent_result_markdown(result: object, completed_phases: set[str], all
         ["Applied", "yes" if result.applied else "no"],
         ["Tests ran", result.test_command or "no"],
         ["Tool calls", len(result.tool_results)],
+        ["Unparsed tool request", "yes" if result.unparsed_tool_request else "no"],
         ["Phases", ", ".join(sorted(completed_phases)) or "none"],
     ]
     lines = ["# code-memory agent", "", "## Run Summary", "", markdown_table(["Field", "Value"], rows), "", "## Model Response", "", result.response.strip()]
@@ -312,7 +316,10 @@ def format_agent_result_markdown(result: object, completed_phases: set[str], all
         if result.tool_results:
             lines.extend(["", "> No patch was returned because the agent used tools instead."])
         elif allow_tool_write:
-            lines.extend(["", "> No tool call or patch was returned, so no files were changed."])
+            if result.unparsed_tool_request:
+                lines.extend(["", "> The model returned something that looked like a tool request, but it could not be parsed. No files were changed."])
+            else:
+                lines.extend(["", "> No tool call or patch was returned, so no files were changed."])
         else:
             lines.extend(["", "> No patch was returned. For read-only tasks, this is expected."])
     elif not result.applied:

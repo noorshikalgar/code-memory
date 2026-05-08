@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import argparse
+from datetime import datetime
+from pathlib import Path
+
+from .constants import DEFAULT_MAX_CHUNKS, DEFAULT_MAX_LINES
+from .retrieval import format_context_markdown, retrieve_context
+from .scanner import scan_project
+from .storage import append_markdown, ensure_memory, find_project_root, read_json
+from .summarizer import summarize_file
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    project_root = Path(args.project_path).resolve()
+    memory = ensure_memory(project_root)
+    print(f"Initialized code-memory at {memory}")
+    return 0
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    result = scan_project(Path(args.project_path))
+    print(
+        f"Scanned {result['files']} files, {result['symbols']} symbols, "
+        f"{result['chunks']} chunks into {result['memory']}"
+    )
+    return 0
+
+
+def cmd_ask(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    context = retrieve_context(project_root, args.task, args.max_lines, args.max_chunks)
+    print(format_context_markdown(context))
+    return 0
+
+
+def cmd_context(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    context = retrieve_context(project_root, args.task, args.max_lines, args.max_chunks)
+    if args.format != "markdown":
+        raise SystemExit("Only --format markdown is supported in this version.")
+    print(format_context_markdown(context))
+    return 0
+
+
+def cmd_read(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    requested = Path(args.file_path)
+    path = requested if requested.is_absolute() else project_root / requested
+    if not path.exists():
+        raise SystemExit(f"File not found: {args.file_path}")
+    print(path.read_text(encoding="utf-8", errors="replace"))
+    return 0
+
+
+def cmd_update_summary(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    memory = ensure_memory(project_root)
+    requested = Path(args.file_path)
+    path = requested if requested.is_absolute() else project_root / requested
+    if not path.exists():
+        raise SystemExit(f"File not found: {args.file_path}")
+    relative = str(path.resolve().relative_to(project_root)).replace("\\", "/")
+    summary = summarize_file(relative, path.read_text(encoding="utf-8", errors="replace"))
+    summary_name = relative.replace("\\", "__").replace("/", "__") + ".md"
+    (memory / "summaries" / summary_name).write_text(summary, encoding="utf-8")
+    print(f"Updated summary for {relative}")
+    return 0
+
+
+def cmd_remember(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    memory = ensure_memory(project_root)
+    files = [item.strip() for item in args.files.split(",") if item.strip()]
+    timestamp = datetime.now().isoformat(timespec="seconds")
+
+    current_task = f"## {timestamp}\n\nTask: {args.task}\n\nFiles: {', '.join(files) or 'None'}\n\nNote: {args.note}\n"
+    decision = f"## {timestamp}\n\n- Task: {args.task}\n- Files: {', '.join(files) or 'None'}\n- Note: {args.note}\n"
+    append_markdown(memory / "current-task.md", current_task)
+    append_markdown(memory / "decisions.md", decision)
+
+    for file_name in files:
+        path = Path(file_name)
+        absolute = path if path.is_absolute() else project_root / path
+        if absolute.exists():
+            relative = str(absolute.resolve().relative_to(project_root)).replace("\\", "/")
+            summary = summarize_file(relative, absolute.read_text(encoding="utf-8", errors="replace"))
+            summary += f"\n## Last Remembered Change\n\n- Task: {args.task}\n- Note: {args.note}\n"
+            summary_name = relative.replace("\\", "__").replace("/", "__") + ".md"
+            (memory / "summaries" / summary_name).write_text(summary, encoding="utf-8")
+
+    print(f"Remembered task and updated {len(files)} affected summaries when files existed.")
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    memory = ensure_memory(project_root)
+    files = read_json(memory / "file-index.json", [])
+    symbols = read_json(memory / "symbol-index.json", [])
+    chunks = read_json(memory / "chunk-index.json", [])
+    print(f"Project root: {project_root}")
+    print(f"Memory dir: {memory}")
+    print(f"Indexed files: {len(files)}")
+    print(f"Indexed symbols: {len(symbols)}")
+    print(f"Indexed chunks: {len(chunks)}")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="code-memory", description="Local coding-memory for small LLM workflows.")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    init_parser = subparsers.add_parser("init", help="Create .code-memory storage.")
+    init_parser.add_argument("project_path", nargs="?", default=".")
+    init_parser.set_defaults(func=cmd_init)
+
+    scan_parser = subparsers.add_parser("scan", help="Scan a project into local memory.")
+    scan_parser.add_argument("project_path")
+    scan_parser.set_defaults(func=cmd_scan)
+
+    ask_parser = subparsers.add_parser("ask", help="Print a retrieval context pack for a task.")
+    ask_parser.add_argument("task")
+    ask_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
+    ask_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
+    ask_parser.set_defaults(func=cmd_ask)
+
+    context_parser = subparsers.add_parser("context", help="Print a paste-ready context pack.")
+    context_parser.add_argument("task")
+    context_parser.add_argument("--format", choices=["markdown"], default="markdown")
+    context_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
+    context_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
+    context_parser.set_defaults(func=cmd_context)
+
+    read_parser = subparsers.add_parser("read", help="Print a file from the project.")
+    read_parser.add_argument("file_path")
+    read_parser.set_defaults(func=cmd_read)
+
+    summary_parser = subparsers.add_parser("update-summary", help="Regenerate the summary for one file.")
+    summary_parser.add_argument("file_path")
+    summary_parser.set_defaults(func=cmd_update_summary)
+
+    remember_parser = subparsers.add_parser("remember", help="Record what changed after a task.")
+    remember_parser.add_argument("--task", required=True)
+    remember_parser.add_argument("--files", required=True)
+    remember_parser.add_argument("--note", required=True)
+    remember_parser.set_defaults(func=cmd_remember)
+
+    status_parser = subparsers.add_parser("status", help="Show memory index status.")
+    status_parser.set_defaults(func=cmd_status)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

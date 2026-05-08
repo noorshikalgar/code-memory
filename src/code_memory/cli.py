@@ -156,7 +156,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
             allow_tool_write=args.allow_tool_write,
             allow_bash=args.allow_bash,
         )
-    output_result(format_agent_result_markdown(result, completed_phases), output_format, fallback_text=format_agent_result_text(result))
+    output_result(
+        format_agent_result_markdown(result, completed_phases, args.allow_tool_write),
+        output_format,
+        fallback_text=format_agent_result_text(result, args.allow_tool_write),
+    )
     return 0
 
 
@@ -270,10 +274,15 @@ def format_status_markdown(data: dict[str, object]) -> str:
     )
 
 
-def format_agent_result_text(result: object) -> str:
+def format_agent_result_text(result: object, allow_tool_write: bool = False) -> str:
     lines = ["# code-memory agent", "", result.response.strip()]
     if not result.patch:
-        lines.append("\nNo patch was returned. For read-only tasks, this is expected.")
+        if result.tool_results:
+            lines.append("\nNo patch was returned because the agent used tools instead.")
+        elif allow_tool_write:
+            lines.append("\nNo tool call or patch was returned, so no files were changed.")
+        else:
+            lines.append("\nNo patch was returned. For read-only tasks, this is expected.")
     elif not result.applied:
         lines.append("\nDry run: patch was proposed but not applied. Re-run with `--apply` to apply it.")
     else:
@@ -285,7 +294,7 @@ def format_agent_result_text(result: object) -> str:
     return "\n".join(lines)
 
 
-def format_agent_result_markdown(result: object, completed_phases: set[str]) -> str:
+def format_agent_result_markdown(result: object, completed_phases: set[str], allow_tool_write: bool = False) -> str:
     rows = [
         ["Task", result.task],
         ["Patch detected", "yes" if result.patch else "no"],
@@ -296,7 +305,12 @@ def format_agent_result_markdown(result: object, completed_phases: set[str]) -> 
     ]
     lines = ["# code-memory agent", "", "## Run Summary", "", markdown_table(["Field", "Value"], rows), "", "## Model Response", "", result.response.strip()]
     if not result.patch:
-        lines.extend(["", "> No patch was returned. For read-only tasks, this is expected."])
+        if result.tool_results:
+            lines.extend(["", "> No patch was returned because the agent used tools instead."])
+        elif allow_tool_write:
+            lines.extend(["", "> No tool call or patch was returned, so no files were changed."])
+        else:
+            lines.extend(["", "> No patch was returned. For read-only tasks, this is expected."])
     elif not result.applied:
         lines.extend(["", "> Dry run: patch was proposed but not applied. Re-run with `--apply` to apply it."])
     else:

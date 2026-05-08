@@ -3,7 +3,7 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from code_memory.agent import extract_unified_diff, run_agent
+from code_memory.agent import build_agent_prompt, extract_unified_diff, run_agent
 from code_memory.llm import ChatMessage, LocalProvider
 
 
@@ -106,6 +106,20 @@ def test_agent_runs_tool_calls_before_final_answer(tmp_path: Path) -> None:
     assert result.tool_results[0]["ok"] is True
     assert "class BuildPlanner" in result.tool_results[0]["output"]
     assert "Tool results:" in provider.messages[-1][-1].content
+
+
+def test_agent_prompt_prefers_write_tools_when_enabled() -> None:
+    prompt = build_agent_prompt(
+        "create sample.txt",
+        "context",
+        apply=False,
+        allow_tool_write=True,
+        allow_bash=False,
+    )
+
+    assert "Write tools are enabled" in prompt
+    assert "create_file" in prompt
+    assert "instead of returning a patch" in prompt
 
 
 def test_agent_recreates_missing_task_memory_file(tmp_path: Path) -> None:

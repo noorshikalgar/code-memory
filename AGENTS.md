@@ -22,6 +22,7 @@ code-memory agent "<task>" --provider ollama --model qwen2.5-coder:7b
 ```
 
 This retrieves context, sends it to the local model, and prints a proposed unified diff patch. It is a dry run by default.
+Agent output is Markdown by default. Progress is written to stderr so stdout can be pasted or redirected cleanly.
 
 To apply the model's patch:
 
@@ -38,6 +39,7 @@ code-memory agent "<task>" --provider lm-studio --model local-model --base-url h
 If auth is enabled, use `--api-key <key>` or set `LM_STUDIO_API_KEY`.
 
 Use `--test "<command>"` with `--apply` when the project has a reliable test command.
+Use `--no-progress` for scripts or logs that need quiet output.
 
 ## How To Read Context Packs
 

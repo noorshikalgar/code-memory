@@ -18,6 +18,8 @@ code-memory scan .
 code-memory status
 code-memory ask "change the user service loader" --max-lines 160 --max-chunks 3
 code-memory context "update SessionService token" --format markdown
+code-memory scan . --format markdown
+code-memory status --format markdown
 code-memory read src/userService.ts
 code-memory update-summary src/userService.ts
 code-memory remember --task "Refactor loader" --files "src/userService.ts" --note "Simplified user loading"
@@ -31,6 +33,18 @@ Dry-run with Ollama:
 
 ```bash
 code-memory agent "fix the login redirect bug" --provider ollama --model qwen2.5-coder:7b
+```
+
+Agent output defaults to Markdown and progress is printed to stderr:
+
+```bash
+code-memory agent "fix the login redirect bug" --format markdown
+```
+
+Disable progress for scripts:
+
+```bash
+code-memory agent "fix the login redirect bug" --no-progress
 ```
 
 Apply the returned patch:
@@ -68,6 +82,18 @@ Defaults:
 Agent mode is safe by default: it prints the model response and proposed patch without applying it. Use `--apply` when you want `code-memory` to validate and apply the unified diff with `git apply`.
 
 Expected failures such as connection refused, unauthorized local servers, missing endpoints, invalid model responses, bad patches, and failing tests are reported as short `Error:` and `Hint:` messages instead of raw tracebacks.
+
+## CLI Output
+
+Commands that produce reusable context keep Markdown on stdout. Progress indicators go to stderr so the Markdown can be piped or pasted cleanly.
+
+```bash
+code-memory scan . --format markdown > scan.md
+code-memory context "fix auth" --format markdown > context.md
+code-memory agent "fix auth" --format markdown > agent-run.md
+```
+
+Use `--no-progress` on `scan` and `agent` when running in scripts.
 
 ## Storage
 

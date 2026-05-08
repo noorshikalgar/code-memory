@@ -23,6 +23,42 @@ code-memory update-summary src/userService.ts
 code-memory remember --task "Refactor loader" --files "src/userService.ts" --note "Simplified user loading"
 ```
 
+## Local Agent Mode
+
+`code-memory agent` connects to a local model server, retrieves a context pack, and asks the model to return a unified diff patch.
+
+Dry-run with Ollama:
+
+```bash
+code-memory agent "fix the login redirect bug" --provider ollama --model qwen2.5-coder:7b
+```
+
+Apply the returned patch:
+
+```bash
+code-memory agent "fix the login redirect bug" --provider ollama --model qwen2.5-coder:7b --apply
+```
+
+Apply and run tests:
+
+```bash
+code-memory agent "fix the login redirect bug" --apply --test "pytest"
+```
+
+Use LM Studio or another OpenAI-compatible local server:
+
+```bash
+code-memory agent "add signup validation" --provider lm-studio --model local-model --base-url http://localhost:1234/v1
+```
+
+Defaults:
+
+- Ollama URL: `http://localhost:11434`
+- LM Studio/OpenAI-compatible URL: `http://localhost:1234/v1`
+- Default model: `qwen2.5-coder:7b`
+
+Agent mode is safe by default: it prints the model response and proposed patch without applying it. Use `--apply` when you want `code-memory` to validate and apply the unified diff with `git apply`.
+
 ## Storage
 
 The scanner writes plain files under `.code-memory/`:

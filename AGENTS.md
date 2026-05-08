@@ -13,6 +13,30 @@ Use `code-memory` as a local, paste-friendly project memory layer.
 code-memory remember --task "<task>" --files "file1,file2" --note "<what changed>"
 ```
 
+## Local Agent Mode
+
+For a local model workflow, run:
+
+```bash
+code-memory agent "<task>" --provider ollama --model qwen2.5-coder:7b
+```
+
+This retrieves context, sends it to the local model, and prints a proposed unified diff patch. It is a dry run by default.
+
+To apply the model's patch:
+
+```bash
+code-memory agent "<task>" --provider ollama --model qwen2.5-coder:7b --apply
+```
+
+To use LM Studio:
+
+```bash
+code-memory agent "<task>" --provider lm-studio --model local-model --base-url http://localhost:1234/v1
+```
+
+Use `--test "<command>"` with `--apply` when the project has a reliable test command.
+
 ## How To Read Context Packs
 
 Prefer the sections in this order:

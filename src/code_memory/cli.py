@@ -4,7 +4,9 @@ import argparse
 from datetime import datetime
 from pathlib import Path
 
+from .agent import run_agent
 from .constants import DEFAULT_MAX_CHUNKS, DEFAULT_MAX_LINES
+from .llm import build_provider
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
 from .storage import append_markdown, ensure_memory, find_project_root, read_json
@@ -107,6 +109,35 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_agent(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    provider = build_provider(args.provider, args.model, args.base_url)
+    result = run_agent(
+        project_root=project_root,
+        task=args.task,
+        provider=provider,
+        max_lines=args.max_lines,
+        max_chunks=args.max_chunks,
+        apply=args.apply,
+        test_command=args.test,
+        scan=not args.no_scan,
+    )
+    print("# code-memory agent")
+    print()
+    print(result.response.strip())
+    if not result.patch:
+        print("\nNo unified diff patch was found in the model response.")
+    elif not result.applied:
+        print("\nDry run: patch was proposed but not applied. Re-run with `--apply` to apply it.")
+    else:
+        print("\nApplied patch.")
+    if result.tests_ran:
+        print(f"\nRan tests: {result.test_command}")
+        if result.test_output.strip():
+            print(result.test_output.strip())
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="code-memory", description="Local coding-memory for small LLM workflows.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -148,6 +179,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     status_parser = subparsers.add_parser("status", help="Show memory index status.")
     status_parser.set_defaults(func=cmd_status)
+
+    agent_parser = subparsers.add_parser("agent", help="Ask a local LLM to propose or apply a coding patch.")
+    agent_parser.add_argument("task")
+    agent_parser.add_argument("--provider", choices=["ollama", "lm-studio", "openai-compatible"], default="ollama")
+    agent_parser.add_argument("--model", default="qwen2.5-coder:7b")
+    agent_parser.add_argument("--base-url", default=None)
+    agent_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
+    agent_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
+    agent_parser.add_argument("--apply", action="store_true", help="Apply the returned unified diff patch.")
+    agent_parser.add_argument("--test", default=None, help="Run this test command after applying the patch.")
+    agent_parser.add_argument("--no-scan", action="store_true", help="Use existing memory without scanning first.")
+    agent_parser.set_defaults(func=cmd_agent)
     return parser
 
 

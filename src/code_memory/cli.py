@@ -207,7 +207,7 @@ def format_status_markdown(data: dict[str, object]) -> str:
 def format_agent_result_text(result: object) -> str:
     lines = ["# code-memory agent", "", result.response.strip()]
     if not result.patch:
-        lines.append("\nNo unified diff patch was found in the model response.")
+        lines.append("\nNo patch was returned. For read-only tasks, this is expected.")
     elif not result.applied:
         lines.append("\nDry run: patch was proposed but not applied. Re-run with `--apply` to apply it.")
     else:
@@ -229,7 +229,7 @@ def format_agent_result_markdown(result: object, completed_phases: set[str]) -> 
     ]
     lines = ["# code-memory agent", "", "## Run Summary", "", markdown_table(["Field", "Value"], rows), "", "## Model Response", "", result.response.strip()]
     if not result.patch:
-        lines.extend(["", "> No unified diff patch was found in the model response."])
+        lines.extend(["", "> No patch was returned. For read-only tasks, this is expected."])
     elif not result.applied:
         lines.extend(["", "> Dry run: patch was proposed but not applied. Re-run with `--apply` to apply it."])
     else:

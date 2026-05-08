@@ -69,6 +69,33 @@ diff --git a/src/app.service.ts b/src/app.service.ts
     assert "Code Memory Context Pack" in provider.messages[1].content
 
 
+def test_agent_read_only_task_does_not_require_patch(tmp_path: Path) -> None:
+    project = copy_fixture(tmp_path)
+    provider = FakeProvider("agent.py orchestrates local model calls. scanner.py builds indexes.")
+
+    result = run_agent(project, "read agent.py and scanner.py and tell me what they do", provider, max_lines=80, max_chunks=2)
+
+    assert result.response.startswith("agent.py")
+    assert result.patch == ""
+    assert not result.applied
+
+
+def test_agent_recreates_missing_task_memory_file(tmp_path: Path) -> None:
+    project = copy_fixture(tmp_path)
+    memory = project / ".code-memory"
+    memory.mkdir()
+    current_task = memory / "current-task.md"
+    if current_task.exists():
+        current_task.unlink()
+    provider = FakeProvider("Read-only answer.")
+
+    result = run_agent(project, "explain the service", provider, max_lines=80, max_chunks=2)
+
+    assert result.response == "Read-only answer."
+    assert current_task.exists()
+    assert "explain the service" in current_task.read_text(encoding="utf-8")
+
+
 def test_agent_apply_uses_returned_patch(tmp_path: Path) -> None:
     project = copy_fixture(tmp_path)
     patch_response = """Apply this patch.

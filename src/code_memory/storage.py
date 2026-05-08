@@ -40,6 +40,7 @@ def read_json(path: Path, default: Any) -> Any:
 
 
 def write_json(path: Path, data: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
@@ -48,6 +49,7 @@ def safe_summary_name(relative_path: str) -> str:
 
 
 def append_markdown(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
     separator = "" if existing.endswith("\n") else "\n"
     path.write_text(existing + separator + text.rstrip() + "\n", encoding="utf-8")

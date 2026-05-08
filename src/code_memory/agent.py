@@ -14,10 +14,10 @@ from .storage import append_markdown, ensure_memory
 
 
 AGENT_SYSTEM_PROMPT = """You are code-memory agent, a careful local coding assistant.
-Return a concise explanation followed by one unified diff patch.
-Only edit files that are relevant to the task and present in the context.
-Do not invent files unless the task clearly requires them.
-Use standard unified diff format with paths relative to the project root.
+If the task asks for explanation, reading, review, or analysis, answer directly without a patch.
+If the task asks for code changes, return a concise explanation followed by one unified diff patch.
+Only edit files that are relevant to the task and present in the context. Do not invent files unless the task clearly requires them.
+When returning a patch, use standard unified diff format with paths relative to the project root.
 """
 
 
@@ -110,7 +110,7 @@ def emit(progress: AgentProgress | None, phase: str, message: str) -> None:
 
 
 def build_agent_prompt(task: str, context_pack: str, apply: bool) -> str:
-    mode = "The caller may apply your patch automatically." if apply else "Dry-run mode: propose the patch; it will not be applied."
+    mode = "The caller may apply your patch automatically." if apply else "Dry-run mode: answer directly for read-only tasks; propose a patch only for change requests."
     return f"""Task:
 {task}
 
@@ -121,8 +121,8 @@ Context:
 {context_pack}
 
 Output contract:
-1. Briefly explain the intended change.
-2. Provide exactly one unified diff patch in a fenced diff block.
+1. If this is a read-only task, answer with Markdown and do not include a diff.
+2. If this is a change task, briefly explain the intended change and provide exactly one unified diff patch in a fenced diff block.
 """
 
 

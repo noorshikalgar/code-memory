@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from .constants import DEFAULT_CHUNK_LINES, IGNORE_DIRS, SUPPORTED_EXTENSIONS
 from .storage import ensure_memory, safe_summary_name, write_json
@@ -95,7 +95,10 @@ def build_project_map(file_index: list[dict[str, Any]], symbols: list[dict[str, 
     return "\n".join(lines) + "\n"
 
 
-def scan_project(project_root: Path) -> dict[str, Any]:
+ProgressCallback = Callable[[int, int, str], None]
+
+
+def scan_project(project_root: Path, progress: ProgressCallback | None = None) -> dict[str, Any]:
     project_root = project_root.resolve()
     memory = ensure_memory(project_root)
     for directory in (memory / "chunks", memory / "summaries"):
@@ -107,8 +110,11 @@ def scan_project(project_root: Path) -> dict[str, Any]:
     symbol_index: list[dict[str, Any]] = []
     all_chunks: list[dict[str, Any]] = []
 
-    for path in iter_source_files(project_root):
+    source_files = iter_source_files(project_root)
+    for index, path in enumerate(source_files, start=1):
         relative_path = str(path.relative_to(project_root)).replace("\\", "/")
+        if progress:
+            progress(index, len(source_files), relative_path)
         text = path.read_text(encoding="utf-8", errors="replace")
         lines = text.splitlines()
         summary = summarize_file(relative_path, text)

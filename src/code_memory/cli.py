@@ -13,6 +13,7 @@ from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
 from .storage import append_markdown, ensure_memory, find_project_root, read_json
 from .summarizer import summarize_file
+from .ui import Console, markdown_table, progress_bar
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -23,11 +24,15 @@ def cmd_init(args: argparse.Namespace) -> int:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    result = scan_project(Path(args.project_path))
-    print(
-        f"Scanned {result['files']} files, {result['symbols']} symbols, "
-        f"{result['chunks']} chunks into {result['memory']}"
-    )
+    console = Console(enabled=not args.no_progress)
+
+    def progress(current: int, total: int, path: str) -> None:
+        if current == 1 or current == total or current % 10 == 0:
+            console.info(f"{progress_bar(current, total)} {path}")
+
+    with console.step("Scanning project"):
+        result = scan_project(Path(args.project_path), progress=progress)
+    print(format_scan_result_markdown(result) if args.format == "markdown" else format_scan_result_text(result))
     return 0
 
 
@@ -103,41 +108,135 @@ def cmd_status(args: argparse.Namespace) -> int:
     files = read_json(memory / "file-index.json", [])
     symbols = read_json(memory / "symbol-index.json", [])
     chunks = read_json(memory / "chunk-index.json", [])
-    print(f"Project root: {project_root}")
-    print(f"Memory dir: {memory}")
-    print(f"Indexed files: {len(files)}")
-    print(f"Indexed symbols: {len(symbols)}")
-    print(f"Indexed chunks: {len(chunks)}")
+    data = {
+        "project_root": project_root,
+        "memory": memory,
+        "files": len(files),
+        "symbols": len(symbols),
+        "chunks": len(chunks),
+    }
+    print(format_status_markdown(data) if args.format == "markdown" else format_status_text(data))
     return 0
 
 
 def cmd_agent(args: argparse.Namespace) -> int:
     project_root = find_project_root(Path.cwd())
     provider = build_provider(args.provider, args.model, args.base_url, args.api_key)
-    result = run_agent(
-        project_root=project_root,
-        task=args.task,
-        provider=provider,
-        max_lines=args.max_lines,
-        max_chunks=args.max_chunks,
-        apply=args.apply,
-        test_command=args.test,
-        scan=not args.no_scan,
-    )
-    print("# code-memory agent")
-    print()
-    print(result.response.strip())
-    if not result.patch:
-        print("\nNo unified diff patch was found in the model response.")
-    elif not result.applied:
-        print("\nDry run: patch was proposed but not applied. Re-run with `--apply` to apply it.")
+    console = Console(enabled=not args.no_progress)
+    completed_phases: set[str] = set()
+
+    def progress(phase: str, message: str) -> None:
+        completed_phases.add(phase)
+        console.info(message)
+
+    with console.step("Running local agent"):
+        result = run_agent(
+            project_root=project_root,
+            task=args.task,
+            provider=provider,
+            max_lines=args.max_lines,
+            max_chunks=args.max_chunks,
+            apply=args.apply,
+            test_command=args.test,
+            scan=not args.no_scan,
+            progress=progress,
+        )
+    if args.format == "markdown":
+        print(format_agent_result_markdown(result, completed_phases))
     else:
-        print("\nApplied patch.")
-    if result.tests_ran:
-        print(f"\nRan tests: {result.test_command}")
-        if result.test_output.strip():
-            print(result.test_output.strip())
+        print(format_agent_result_text(result))
     return 0
+
+
+def format_scan_result_text(result: dict[str, object]) -> str:
+    return (
+        f"Scanned {result['files']} files, {result['symbols']} symbols, "
+        f"{result['chunks']} chunks into {result['memory']}"
+    )
+
+
+def format_scan_result_markdown(result: dict[str, object]) -> str:
+    return "\n".join(
+        [
+            "# Scan Complete",
+            "",
+            markdown_table(
+                ["Metric", "Value"],
+                [
+                    ["Files", result["files"]],
+                    ["Symbols", result["symbols"]],
+                    ["Chunks", result["chunks"]],
+                    ["Memory", f"`{result['memory']}`"],
+                ],
+            ),
+        ]
+    )
+
+
+def format_status_text(data: dict[str, object]) -> str:
+    return "\n".join(
+        [
+            f"Project root: {data['project_root']}",
+            f"Memory dir: {data['memory']}",
+            f"Indexed files: {data['files']}",
+            f"Indexed symbols: {data['symbols']}",
+            f"Indexed chunks: {data['chunks']}",
+        ]
+    )
+
+
+def format_status_markdown(data: dict[str, object]) -> str:
+    return "\n".join(
+        [
+            "# code-memory status",
+            "",
+            markdown_table(
+                ["Field", "Value"],
+                [
+                    ["Project root", f"`{data['project_root']}`"],
+                    ["Memory dir", f"`{data['memory']}`"],
+                    ["Indexed files", data["files"]],
+                    ["Indexed symbols", data["symbols"]],
+                    ["Indexed chunks", data["chunks"]],
+                ],
+            ),
+        ]
+    )
+
+
+def format_agent_result_text(result: object) -> str:
+    lines = ["# code-memory agent", "", result.response.strip()]
+    if not result.patch:
+        lines.append("\nNo unified diff patch was found in the model response.")
+    elif not result.applied:
+        lines.append("\nDry run: patch was proposed but not applied. Re-run with `--apply` to apply it.")
+    else:
+        lines.append("\nApplied patch.")
+    if result.tests_ran:
+        lines.append(f"\nRan tests: {result.test_command}")
+        if result.test_output.strip():
+            lines.append(result.test_output.strip())
+    return "\n".join(lines)
+
+
+def format_agent_result_markdown(result: object, completed_phases: set[str]) -> str:
+    rows = [
+        ["Task", result.task],
+        ["Patch detected", "yes" if result.patch else "no"],
+        ["Applied", "yes" if result.applied else "no"],
+        ["Tests ran", result.test_command or "no"],
+        ["Phases", ", ".join(sorted(completed_phases)) or "none"],
+    ]
+    lines = ["# code-memory agent", "", "## Run Summary", "", markdown_table(["Field", "Value"], rows), "", "## Model Response", "", result.response.strip()]
+    if not result.patch:
+        lines.extend(["", "> No unified diff patch was found in the model response."])
+    elif not result.applied:
+        lines.extend(["", "> Dry run: patch was proposed but not applied. Re-run with `--apply` to apply it."])
+    else:
+        lines.extend(["", "> Applied patch."])
+    if result.tests_ran and result.test_output.strip():
+        lines.extend(["", "## Test Output", "", "```text", result.test_output.strip(), "```"])
+    return "\n".join(lines)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -150,6 +249,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan_parser = subparsers.add_parser("scan", help="Scan a project into local memory.")
     scan_parser.add_argument("project_path")
+    scan_parser.add_argument("--format", choices=["text", "markdown"], default="text")
+    scan_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
     scan_parser.set_defaults(func=cmd_scan)
 
     ask_parser = subparsers.add_parser("ask", help="Print a retrieval context pack for a task.")
@@ -180,6 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
     remember_parser.set_defaults(func=cmd_remember)
 
     status_parser = subparsers.add_parser("status", help="Show memory index status.")
+    status_parser.add_argument("--format", choices=["text", "markdown"], default="text")
     status_parser.set_defaults(func=cmd_status)
 
     agent_parser = subparsers.add_parser("agent", help="Ask a local LLM to propose or apply a coding patch.")
@@ -188,11 +290,13 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--model", default="qwen2.5-coder:7b")
     agent_parser.add_argument("--base-url", default=None)
     agent_parser.add_argument("--api-key", default=None, help="API key for auth-enabled local servers.")
+    agent_parser.add_argument("--format", choices=["text", "markdown"], default="markdown")
     agent_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     agent_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
     agent_parser.add_argument("--apply", action="store_true", help="Apply the returned unified diff patch.")
     agent_parser.add_argument("--test", default=None, help="Run this test command after applying the patch.")
     agent_parser.add_argument("--no-scan", action="store_true", help="Use existing memory without scanning first.")
+    agent_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
     agent_parser.set_defaults(func=cmd_agent)
     return parser
 

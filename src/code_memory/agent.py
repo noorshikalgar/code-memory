@@ -4,6 +4,7 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from .errors import CodeMemoryError
 from .llm import ChatMessage, LocalProvider
@@ -22,6 +23,9 @@ Use standard unified diff format with paths relative to the project root.
 
 class AgentError(CodeMemoryError):
     pass
+
+
+AgentProgress = Callable[[str, str], None]
 
 
 @dataclass(frozen=True)
@@ -44,14 +48,18 @@ def run_agent(
     apply: bool = False,
     test_command: str | None = None,
     scan: bool = True,
+    progress: AgentProgress | None = None,
 ) -> AgentResult:
     project_root = project_root.resolve()
     memory = ensure_memory(project_root)
     if scan:
+        emit(progress, "scan", "Scanning project memory")
         scan_project(project_root)
 
+    emit(progress, "context", "Retrieving focused context")
     context = retrieve_context(project_root, task, max_lines=max_lines, max_chunks=max_chunks)
     prompt = build_agent_prompt(task, format_context_markdown(context), apply=apply)
+    emit(progress, "model", "Calling local model")
     response = provider.complete(
         [
             ChatMessage(role="system", content=AGENT_SYSTEM_PROMPT),
@@ -69,12 +77,15 @@ def run_agent(
                 "Model did not return a unified diff patch, so nothing was applied.",
                 "Try a more specific task or run without --apply to inspect the model response.",
             )
+        emit(progress, "apply", "Validating and applying patch")
         apply_patch(project_root, patch)
         applied = True
         if test_command:
             tests_ran = True
+            emit(progress, "test", f"Running tests: {test_command}")
             test_output = run_test_command(project_root, test_command)
 
+    emit(progress, "memory", "Updating task memory")
     append_markdown(
         memory / "current-task.md",
         f"## Agent Task\n\nTask: {task}\n\nApplied: {applied}\n\nTest command: {test_command or 'None'}\n",
@@ -91,6 +102,11 @@ def run_agent(
         test_command=test_command,
         test_output=test_output,
     )
+
+
+def emit(progress: AgentProgress | None, phase: str, message: str) -> None:
+    if progress:
+        progress(phase, message)
 
 
 def build_agent_prompt(task: str, context_pack: str, apply: bool) -> str:

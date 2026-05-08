@@ -131,7 +131,11 @@ def cmd_agent(args: argparse.Namespace) -> int:
     output_format = args.format or config["format"]
     max_lines = args.max_lines if args.max_lines is not None else config["max_lines"]
     max_chunks = args.max_chunks if args.max_chunks is not None else config["max_chunks"]
+    max_tool_rounds = args.max_tool_rounds if args.max_tool_rounds is not None else config["max_tool_rounds"]
     no_progress = args.no_progress or bool(config["no_progress"])
+    allow_all = bool(config["allow_all"])
+    allow_tool_write = args.allow_tool_write if args.allow_tool_write is not None else bool(config["allow_tool_write"] or allow_all)
+    allow_bash = args.allow_bash if args.allow_bash is not None else bool(config["allow_bash"] or allow_all)
 
     provider = build_provider(provider_name, model, base_url, api_key)
     console = Console(enabled=not no_progress)
@@ -152,14 +156,14 @@ def cmd_agent(args: argparse.Namespace) -> int:
             test_command=args.test,
             scan=not args.no_scan,
             progress=progress,
-            max_tool_rounds=args.max_tool_rounds,
-            allow_tool_write=args.allow_tool_write,
-            allow_bash=args.allow_bash,
+            max_tool_rounds=max_tool_rounds,
+            allow_tool_write=allow_tool_write,
+            allow_bash=allow_bash,
         )
     output_result(
-        format_agent_result_markdown(result, completed_phases, args.allow_tool_write),
+        format_agent_result_markdown(result, completed_phases, allow_tool_write),
         output_format,
-        fallback_text=format_agent_result_text(result, args.allow_tool_write),
+        fallback_text=format_agent_result_text(result, allow_tool_write),
     )
     return 0
 
@@ -398,9 +402,9 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--test", default=None, help="Run this test command after applying the patch.")
     agent_parser.add_argument("--no-scan", action="store_true", help="Use existing memory without scanning first.")
     agent_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
-    agent_parser.add_argument("--max-tool-rounds", type=int, default=4, help="Maximum model/tool exchange rounds.")
-    agent_parser.add_argument("--allow-tool-write", action="store_true", help="Allow model-requested file write tools.")
-    agent_parser.add_argument("--allow-bash", action="store_true", help="Allow model-requested shell commands.")
+    agent_parser.add_argument("--max-tool-rounds", type=int, default=None, help="Maximum model/tool exchange rounds.")
+    agent_parser.add_argument("--allow-tool-write", action=argparse.BooleanOptionalAction, default=None, help="Allow model-requested file write tools.")
+    agent_parser.add_argument("--allow-bash", action=argparse.BooleanOptionalAction, default=None, help="Allow model-requested shell commands.")
     agent_parser.set_defaults(func=cmd_agent)
 
     config_parser = subparsers.add_parser("config", help="View and edit project-local defaults.")

@@ -19,6 +19,17 @@ class DummyProvider(LocalProvider):
         return "Configured provider response."
 
 
+class ToolProvider(LocalProvider):
+    def __init__(self):
+        self.calls = 0
+
+    def complete(self, messages):
+        self.calls += 1
+        if self.calls == 1:
+            return '```json\n{"tool":"create_file","args":{"path":"sample.txt","content":"hello"}}\n```'
+        return "Created sample.txt."
+
+
 def test_config_set_and_view(tmp_path: Path, monkeypatch, capsys) -> None:
     project = copy_fixture(tmp_path)
     monkeypatch.chdir(project)
@@ -77,3 +88,31 @@ def test_config_view_hides_api_key(tmp_path: Path, monkeypatch, capsys) -> None:
 
     assert "secret-key" not in captured.out
     assert '"api_key": "<hidden>"' in captured.out
+
+
+def test_allow_all_default_enables_write_tools(tmp_path: Path, monkeypatch, capsys) -> None:
+    project = copy_fixture(tmp_path)
+    monkeypatch.chdir(project)
+
+    monkeypatch.setattr("code_memory.cli.build_provider", lambda *args: ToolProvider())
+
+    code = main(["agent", "create sample.txt", "--no-progress", "--format", "markdown"])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert (project / "sample.txt").read_text(encoding="utf-8") == "hello"
+    assert "Tool calls | 1" in captured.out
+
+
+def test_cli_can_disable_write_tools_even_when_allow_all_is_default(tmp_path: Path, monkeypatch, capsys) -> None:
+    project = copy_fixture(tmp_path)
+    monkeypatch.chdir(project)
+
+    monkeypatch.setattr("code_memory.cli.build_provider", lambda *args: ToolProvider())
+
+    code = main(["agent", "create sample.txt", "--no-allow-tool-write", "--no-progress", "--format", "markdown"])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert not (project / "sample.txt").exists()
+    assert "write tools are disabled" in captured.out

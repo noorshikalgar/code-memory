@@ -53,6 +53,20 @@ code-memory config unset base_url
 
 Config is stored in `.code-memory/config.json`. CLI flags still override config for a single run.
 
+By default, project config includes `allow_all: true`, which enables local write tools and bash for agent runs. Turn it off if you want stricter behavior:
+
+```bash
+code-memory config set allow_all false
+```
+
+You can also control tool permissions separately:
+
+```bash
+code-memory config set allow_tool_write true
+code-memory config set allow_bash true
+code-memory config set max_tool_rounds 6
+```
+
 ## Local Agent Mode
 
 `code-memory agent` connects to a local model server, retrieves a context pack, and asks the model to return a unified diff patch.
@@ -88,11 +102,10 @@ Agent mode can call local tools when it needs more information. Read-only tools 
 - `file_info`
 - `search`
 
-Write and shell tools require explicit opt-in:
+Write and shell tools are enabled by default through project config `allow_all: true`. For stricter projects, turn that off:
 
 ```bash
-code-memory agent "create a short note file" --allow-tool-write
-code-memory agent "run tests and explain failures" --allow-bash
+code-memory config set allow_all false
 ```
 
 Write-capable tools:
@@ -106,7 +119,7 @@ Shell-capable tool:
 
 - `bash`
 
-All tool paths are contained inside the project root. Bash is disabled unless `--allow-bash` is present.
+All tool paths are contained inside the project root. CLI flags such as `--no-allow-bash` and `--no-allow-tool-write` can disable permissions for one run.
 
 Apply the returned patch:
 

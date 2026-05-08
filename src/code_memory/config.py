@@ -19,7 +19,11 @@ ALLOWED_KEYS = {
     "format",
     "max_lines",
     "max_chunks",
+    "max_tool_rounds",
     "no_progress",
+    "allow_all",
+    "allow_tool_write",
+    "allow_bash",
 }
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -30,7 +34,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "format": "render",
     "max_lines": DEFAULT_MAX_LINES,
     "max_chunks": DEFAULT_MAX_CHUNKS,
+    "max_tool_rounds": 4,
     "no_progress": False,
+    "allow_all": True,
+    "allow_tool_write": False,
+    "allow_bash": False,
 }
 
 
@@ -86,12 +94,12 @@ def unset_config_value(project_root: Path, key: str) -> Path:
 
 
 def coerce_value(key: str, value: str) -> Any:
-    if key in {"max_lines", "max_chunks"}:
+    if key in {"max_lines", "max_chunks", "max_tool_rounds"}:
         try:
             return int(value)
         except ValueError as error:
             raise ConfigError(f"{key} must be an integer.") from error
-    if key == "no_progress":
+    if key in {"no_progress", "allow_all", "allow_tool_write", "allow_bash"}:
         normalized = value.lower()
         if normalized in {"1", "true", "yes", "on"}:
             return True

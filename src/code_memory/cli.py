@@ -13,7 +13,7 @@ from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
 from .storage import append_markdown, ensure_memory, find_project_root, read_json
 from .summarizer import summarize_file
-from .ui import Console, markdown_table, progress_bar
+from .ui import Console, markdown_table, progress_bar, render_markdown
 
 
 def cmd_init(args: argparse.Namespace) -> int:
@@ -32,7 +32,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
 
     with console.step("Scanning project"):
         result = scan_project(Path(args.project_path), progress=progress)
-    print(format_scan_result_markdown(result) if args.format == "markdown" else format_scan_result_text(result))
+    output_result(format_scan_result_markdown(result), args.format, fallback_text=format_scan_result_text(result))
     return 0
 
 
@@ -115,7 +115,7 @@ def cmd_status(args: argparse.Namespace) -> int:
         "symbols": len(symbols),
         "chunks": len(chunks),
     }
-    print(format_status_markdown(data) if args.format == "markdown" else format_status_text(data))
+    output_result(format_status_markdown(data), args.format, fallback_text=format_status_text(data))
     return 0
 
 
@@ -141,11 +141,17 @@ def cmd_agent(args: argparse.Namespace) -> int:
             scan=not args.no_scan,
             progress=progress,
         )
-    if args.format == "markdown":
-        print(format_agent_result_markdown(result, completed_phases))
-    else:
-        print(format_agent_result_text(result))
+    output_result(format_agent_result_markdown(result, completed_phases), args.format, fallback_text=format_agent_result_text(result))
     return 0
+
+
+def output_result(markdown: str, format: str, fallback_text: str | None = None) -> None:
+    if format == "render":
+        render_markdown(markdown)
+    elif format == "markdown":
+        print(markdown)
+    else:
+        print(fallback_text if fallback_text is not None else markdown)
 
 
 def format_scan_result_text(result: dict[str, object]) -> str:
@@ -249,7 +255,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan_parser = subparsers.add_parser("scan", help="Scan a project into local memory.")
     scan_parser.add_argument("project_path")
-    scan_parser.add_argument("--format", choices=["text", "markdown"], default="text")
+    scan_parser.add_argument("--format", choices=["text", "markdown", "render"], default="text")
     scan_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
     scan_parser.set_defaults(func=cmd_scan)
 
@@ -281,7 +287,7 @@ def build_parser() -> argparse.ArgumentParser:
     remember_parser.set_defaults(func=cmd_remember)
 
     status_parser = subparsers.add_parser("status", help="Show memory index status.")
-    status_parser.add_argument("--format", choices=["text", "markdown"], default="text")
+    status_parser.add_argument("--format", choices=["text", "markdown", "render"], default="text")
     status_parser.set_defaults(func=cmd_status)
 
     agent_parser = subparsers.add_parser("agent", help="Ask a local LLM to propose or apply a coding patch.")
@@ -290,7 +296,7 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--model", default="qwen2.5-coder:7b")
     agent_parser.add_argument("--base-url", default=None)
     agent_parser.add_argument("--api-key", default=None, help="API key for auth-enabled local servers.")
-    agent_parser.add_argument("--format", choices=["text", "markdown"], default="markdown")
+    agent_parser.add_argument("--format", choices=["text", "markdown", "render"], default="render")
     agent_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     agent_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
     agent_parser.add_argument("--apply", action="store_true", help="Apply the returned unified diff patch.")

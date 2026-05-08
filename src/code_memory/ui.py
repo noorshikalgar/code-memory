@@ -6,6 +6,9 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Iterator, TextIO
 
+from rich.console import Console as RichConsole
+from rich.markdown import Markdown
+
 
 @dataclass
 class Console:
@@ -61,3 +64,8 @@ def markdown_table(headers: list[str], rows: list[list[object]]) -> str:
     for row in rows:
         lines.append("| " + " | ".join(str(cell) for cell in row) + " |")
     return "\n".join(lines)
+
+
+def render_markdown(markdown: str, stream: TextIO | None = None) -> None:
+    console = RichConsole(file=stream or sys.stdout)
+    console.print(Markdown(markdown))

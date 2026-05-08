@@ -9,7 +9,7 @@ description = "Local coding-memory CLI for small local LLM workflows."
 readme = "README.md"
 requires-python = ">=3.10"
 authors = [{ name = "code-memory contributors" }]
-dependencies = []
+dependencies = ["rich>=13.7"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]

@@ -11,6 +11,7 @@ from .llm import ChatMessage, LocalProvider
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
 from .storage import append_markdown, ensure_memory
+from .tools import TOOL_SPEC, ToolError, ToolSettings, execute_tool, extract_tool_calls
 
 
 AGENT_SYSTEM_PROMPT = """You are code-memory agent, a careful local coding assistant.
@@ -37,6 +38,7 @@ class AgentResult:
     tests_ran: bool
     test_command: str | None
     test_output: str
+    tool_results: list[dict[str, object]]
 
 
 def run_agent(
@@ -49,6 +51,9 @@ def run_agent(
     test_command: str | None = None,
     scan: bool = True,
     progress: AgentProgress | None = None,
+    max_tool_rounds: int = 4,
+    allow_tool_write: bool = False,
+    allow_bash: bool = False,
 ) -> AgentResult:
     project_root = project_root.resolve()
     memory = ensure_memory(project_root)
@@ -59,13 +64,24 @@ def run_agent(
     emit(progress, "context", "Retrieving focused context")
     context = retrieve_context(project_root, task, max_lines=max_lines, max_chunks=max_chunks)
     prompt = build_agent_prompt(task, format_context_markdown(context), apply=apply)
-    emit(progress, "model", "Calling local model")
-    response = provider.complete(
-        [
-            ChatMessage(role="system", content=AGENT_SYSTEM_PROMPT),
-            ChatMessage(role="user", content=prompt),
-        ]
-    )
+    messages = [
+        ChatMessage(role="system", content=AGENT_SYSTEM_PROMPT),
+        ChatMessage(role="user", content=prompt),
+    ]
+    tool_settings = ToolSettings(allow_write=allow_tool_write, allow_bash=allow_bash)
+    tool_results: list[dict[str, object]] = []
+    response = ""
+    for round_number in range(max(1, max_tool_rounds + 1)):
+        emit(progress, "model", "Calling local model")
+        response = provider.complete(messages)
+        calls = extract_tool_calls(response)
+        if not calls or round_number >= max_tool_rounds:
+            break
+        emit(progress, "tools", f"Running {len(calls)} tool call(s)")
+        round_results = run_tool_calls(project_root, calls, tool_settings)
+        tool_results.extend(round_results)
+        messages.append(ChatMessage(role="assistant", content=response))
+        messages.append(ChatMessage(role="user", content=format_tool_results(round_results)))
     patch = extract_unified_diff(response)
 
     applied = False
@@ -101,6 +117,7 @@ def run_agent(
         tests_ran=tests_ran,
         test_command=test_command,
         test_output=test_output,
+        tool_results=tool_results,
     )
 
 
@@ -120,10 +137,38 @@ Mode:
 Context:
 {context_pack}
 
+Tools:
+{TOOL_SPEC}
+
 Output contract:
 1. If this is a read-only task, answer with Markdown and do not include a diff.
 2. If this is a change task, briefly explain the intended change and provide exactly one unified diff patch in a fenced diff block.
+3. If you need more information, call tools first. Do not guess when a read_file, list_dir, search, or file_info call would answer the question.
 """
+
+
+def run_tool_calls(project_root: Path, calls: list[dict[str, object]], settings: ToolSettings) -> list[dict[str, object]]:
+    results = []
+    for call in calls:
+        try:
+            results.append(execute_tool(project_root, call, settings))
+        except ToolError as error:
+            results.append({"tool": call.get("tool", "unknown"), "ok": False, "error": error.format()})
+    return results
+
+
+def format_tool_results(results: list[dict[str, object]]) -> str:
+    lines = ["Tool results:"]
+    for result in results:
+        lines.append(f"\n## {result.get('tool', 'unknown')}")
+        if result.get("ok"):
+            lines.append("```text")
+            lines.append(str(result.get("output", "")))
+            lines.append("```")
+        else:
+            lines.append(str(result.get("error", "Tool failed.")))
+    lines.append("\nUse these results to continue. If enough information is available, produce the final answer.")
+    return "\n".join(lines)
 
 
 def extract_unified_diff(response: str) -> str:

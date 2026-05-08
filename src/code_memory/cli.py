@@ -152,6 +152,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
             test_command=args.test,
             scan=not args.no_scan,
             progress=progress,
+            max_tool_rounds=args.max_tool_rounds,
+            allow_tool_write=args.allow_tool_write,
+            allow_bash=args.allow_bash,
         )
     output_result(format_agent_result_markdown(result, completed_phases), output_format, fallback_text=format_agent_result_text(result))
     return 0
@@ -288,6 +291,7 @@ def format_agent_result_markdown(result: object, completed_phases: set[str]) -> 
         ["Patch detected", "yes" if result.patch else "no"],
         ["Applied", "yes" if result.applied else "no"],
         ["Tests ran", result.test_command or "no"],
+        ["Tool calls", len(result.tool_results)],
         ["Phases", ", ".join(sorted(completed_phases)) or "none"],
     ]
     lines = ["# code-memory agent", "", "## Run Summary", "", markdown_table(["Field", "Value"], rows), "", "## Model Response", "", result.response.strip()]
@@ -299,6 +303,10 @@ def format_agent_result_markdown(result: object, completed_phases: set[str]) -> 
         lines.extend(["", "> Applied patch."])
     if result.tests_ran and result.test_output.strip():
         lines.extend(["", "## Test Output", "", "```text", result.test_output.strip(), "```"])
+    if result.tool_results:
+        lines.extend(["", "## Tool Results"])
+        for item in result.tool_results:
+            lines.extend(["", f"### {item.get('tool', 'unknown')}", "", "```text", str(item.get("output") or item.get("error") or ""), "```"])
     return "\n".join(lines)
 
 
@@ -376,6 +384,9 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--test", default=None, help="Run this test command after applying the patch.")
     agent_parser.add_argument("--no-scan", action="store_true", help="Use existing memory without scanning first.")
     agent_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
+    agent_parser.add_argument("--max-tool-rounds", type=int, default=4, help="Maximum model/tool exchange rounds.")
+    agent_parser.add_argument("--allow-tool-write", action="store_true", help="Allow model-requested file write tools.")
+    agent_parser.add_argument("--allow-bash", action="store_true", help="Allow model-requested shell commands.")
     agent_parser.set_defaults(func=cmd_agent)
 
     config_parser = subparsers.add_parser("config", help="View and edit project-local defaults.")

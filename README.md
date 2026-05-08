@@ -53,6 +53,33 @@ code-memory config unset base_url
 
 Config is stored in `.code-memory/config.json`. CLI flags still override config for a single run.
 
+## Sessions
+
+Sessions are project-local named memory threads, similar in spirit to tmux sessions:
+
+```bash
+code-memory session new auth-refactor
+code-memory session list
+code-memory session show
+code-memory agent "inspect the auth flow"
+```
+
+The active session is stored under `.code-memory/sessions/` and receives each agent task, short result, tool count, and apply/test status. When the session grows, older events are rolled into a compact summary and only recent events stay expanded.
+
+Use a specific session for one run:
+
+```bash
+code-memory agent "continue the auth work" --session auth-refactor
+```
+
+Other controls:
+
+```bash
+code-memory session use auth-refactor
+code-memory session summarize
+code-memory session clear
+```
+
 By default, project config includes `allow_all: true`, which enables local write tools and bash for agent runs. Turn it off if you want stricter behavior:
 
 ```bash

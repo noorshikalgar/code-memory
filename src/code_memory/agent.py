@@ -48,6 +48,7 @@ def run_agent(
     max_tool_rounds: int = 4,
     allow_tool_write: bool = False,
     allow_bash: bool = False,
+    session_context: str = "",
 ) -> AgentResult:
     project_root = project_root.resolve()
     memory = ensure_memory(project_root)
@@ -57,7 +58,14 @@ def run_agent(
 
     emit(progress, "context", "Retrieving focused context")
     context = retrieve_context(project_root, task, max_lines=max_lines, max_chunks=max_chunks)
-    prompt = build_agent_prompt(task, format_context_markdown(context), apply=apply, allow_tool_write=allow_tool_write, allow_bash=allow_bash)
+    prompt = build_agent_prompt(
+        task,
+        format_context_markdown(context),
+        apply=apply,
+        allow_tool_write=allow_tool_write,
+        allow_bash=allow_bash,
+        session_context=session_context,
+    )
     messages = [
         ChatMessage(role="system", content=SYSTEM_PROMPT),
         ChatMessage(role="user", content=prompt),

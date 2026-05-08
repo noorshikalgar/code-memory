@@ -35,6 +35,7 @@ def build_agent_prompt(
     apply: bool,
     allow_tool_write: bool = False,
     allow_bash: bool = False,
+    session_context: str = "",
 ) -> str:
     mode = "Patch apply mode: a valid patch may be applied automatically." if apply else "Normal mode: use tools for actions, answer directly for read-only tasks."
     write_mode = "enabled" if allow_tool_write else "disabled"
@@ -55,6 +56,9 @@ Bash: {bash_mode}. {bash_rule}
 
 # Context
 {context_pack}
+
+# Session Memory
+{session_context or "No active session."}
 
 # Tools
 {TOOL_SPEC}

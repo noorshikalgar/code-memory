@@ -13,6 +13,20 @@ from .errors import CodeMemoryError
 from .llm import build_provider
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
+from .sessions import (
+    append_event,
+    clear_active_session,
+    create_session,
+    get_active_session,
+    get_or_create_active_session,
+    list_sessions,
+    load_session,
+    session_context,
+    set_active_session,
+    summarize_session_data,
+    session_path,
+    write_session,
+)
 from .storage import append_markdown, ensure_memory, find_project_root, read_json
 from .summarizer import summarize_file
 from .ui import Console, markdown_table, progress_bar, render_markdown
@@ -136,6 +150,9 @@ def cmd_agent(args: argparse.Namespace) -> int:
     allow_all = bool(config["allow_all"])
     allow_tool_write = args.allow_tool_write if args.allow_tool_write is not None else bool(config["allow_tool_write"] or allow_all)
     allow_bash = args.allow_bash if args.allow_bash is not None else bool(config["allow_bash"] or allow_all)
+    active_session = get_or_create_active_session(project_root, args.session)
+    active_session_name = active_session["name"] if active_session else None
+    active_session_context = session_context(project_root, active_session_name) if active_session_name else ""
 
     provider = build_provider(provider_name, model, base_url, api_key)
     console = Console(enabled=not no_progress)
@@ -159,12 +176,76 @@ def cmd_agent(args: argparse.Namespace) -> int:
             max_tool_rounds=max_tool_rounds,
             allow_tool_write=allow_tool_write,
             allow_bash=allow_bash,
+            session_context=active_session_context,
+        )
+    if active_session_name:
+        append_event(
+            project_root,
+            active_session_name,
+            {
+                "task": args.task,
+                "response": result.response,
+                "tool_count": len(result.tool_results),
+                "applied": result.applied,
+                "tests_ran": result.tests_ran,
+            },
         )
     output_result(
         format_agent_result_markdown(result, completed_phases, allow_tool_write),
         output_format,
         fallback_text=format_agent_result_text(result, allow_tool_write),
     )
+    return 0
+
+
+def cmd_session_new(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    data = create_session(project_root, args.name, activate=not args.no_activate)
+    print(f"Created session {data['name']}")
+    return 0
+
+
+def cmd_session_list(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    rows = list_sessions(project_root)
+    markdown = format_sessions_markdown(rows)
+    output_result(markdown, args.format, fallback_text=format_sessions_text(rows))
+    return 0
+
+
+def cmd_session_use(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    set_active_session(project_root, args.name)
+    print(f"Active session: {args.name}")
+    return 0
+
+
+def cmd_session_show(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    name = args.name or get_active_session(project_root)
+    if not name:
+        raise CodeMemoryError("No active session.", "Run `code-memory session new <name>` first.")
+    markdown = session_context(project_root, name, max_events=args.max_events)
+    output_result(markdown, args.format, fallback_text=markdown)
+    return 0
+
+
+def cmd_session_summarize(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    name = args.name or get_active_session(project_root)
+    if not name:
+        raise CodeMemoryError("No active session.", "Run `code-memory session new <name>` first.")
+    data = load_session(project_root, name)
+    summarize_session_data(data)
+    write_session(session_path(project_root, name), data)
+    print(f"Summarized session {name}")
+    return 0
+
+
+def cmd_session_clear(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    clear_active_session(project_root)
+    print("Cleared active session")
     return 0
 
 
@@ -344,6 +425,21 @@ def format_config_markdown(config: dict[str, object]) -> str:
     return "\n".join(["# code-memory config", "", markdown_table(["Key", "Value"], rows)])
 
 
+def format_sessions_markdown(rows: list[dict[str, object]]) -> str:
+    table_rows = [
+        [("*" if row["active"] else ""), row["name"], row["events"], row["summary"], row["updated_at"]]
+        for row in rows
+    ]
+    return "\n".join(["# code-memory sessions", "", markdown_table(["Active", "Name", "Events", "Summary", "Updated"], table_rows)])
+
+
+def format_sessions_text(rows: list[dict[str, object]]) -> str:
+    return "\n".join(
+        f"{'* ' if row['active'] else '  '}{row['name']} events={row['events']} summary={row['summary']} updated={row['updated_at']}"
+        for row in rows
+    )
+
+
 def redact_config(config: dict[str, object]) -> dict[str, object]:
     redacted = config.copy()
     if redacted.get("api_key"):
@@ -412,7 +508,37 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--max-tool-rounds", type=int, default=None, help="Maximum model/tool exchange rounds.")
     agent_parser.add_argument("--allow-tool-write", action=argparse.BooleanOptionalAction, default=None, help="Allow model-requested file write tools.")
     agent_parser.add_argument("--allow-bash", action=argparse.BooleanOptionalAction, default=None, help="Allow model-requested shell commands.")
+    agent_parser.add_argument("--session", default=None, help="Use or create a named session for this run.")
     agent_parser.set_defaults(func=cmd_agent)
+
+    session_parser = subparsers.add_parser("session", help="Manage local named agent sessions.")
+    session_subparsers = session_parser.add_subparsers(dest="session_command", required=True)
+
+    session_new = session_subparsers.add_parser("new", help="Create a named session.")
+    session_new.add_argument("name")
+    session_new.add_argument("--no-activate", action="store_true")
+    session_new.set_defaults(func=cmd_session_new)
+
+    session_list = session_subparsers.add_parser("list", help="List sessions.")
+    session_list.add_argument("--format", choices=["text", "markdown", "render"], default="render")
+    session_list.set_defaults(func=cmd_session_list)
+
+    session_use = session_subparsers.add_parser("use", help="Set active session.")
+    session_use.add_argument("name")
+    session_use.set_defaults(func=cmd_session_use)
+
+    session_show = session_subparsers.add_parser("show", help="Show session context.")
+    session_show.add_argument("name", nargs="?")
+    session_show.add_argument("--format", choices=["text", "markdown", "render"], default="render")
+    session_show.add_argument("--max-events", type=int, default=8)
+    session_show.set_defaults(func=cmd_session_show)
+
+    session_summary = session_subparsers.add_parser("summarize", help="Roll older events into the session summary.")
+    session_summary.add_argument("name", nargs="?")
+    session_summary.set_defaults(func=cmd_session_summarize)
+
+    session_clear = session_subparsers.add_parser("clear", help="Clear active session.")
+    session_clear.set_defaults(func=cmd_session_clear)
 
     config_parser = subparsers.add_parser("config", help="View and edit project-local defaults.")
     config_subparsers = config_parser.add_subparsers(dest="config_command", required=True)

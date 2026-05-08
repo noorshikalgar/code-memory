@@ -23,6 +23,16 @@ code-memory config set model qwen/qwen3.5-9b
 code-memory config set base_url http://localhost:1234/v1
 ```
 
+Use named sessions for multi-step work:
+
+```bash
+code-memory session new auth-refactor
+code-memory agent "inspect auth flow"
+code-memory session show
+```
+
+Sessions are local to `.code-memory/sessions/`. Older events are summarized when the session gets long, keeping recent context plus a compact rolling summary.
+
 For a local model workflow, run:
 
 ```bash

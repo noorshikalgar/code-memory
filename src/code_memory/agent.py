@@ -5,6 +5,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from .errors import CodeMemoryError
 from .llm import ChatMessage, LocalProvider
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
@@ -17,6 +18,10 @@ Only edit files that are relevant to the task and present in the context.
 Do not invent files unless the task clearly requires them.
 Use standard unified diff format with paths relative to the project root.
 """
+
+
+class AgentError(CodeMemoryError):
+    pass
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,10 @@ def run_agent(
     test_output = ""
     if apply:
         if not patch:
-            raise RuntimeError("Model did not return a unified diff patch, so nothing was applied.")
+            raise AgentError(
+                "Model did not return a unified diff patch, so nothing was applied.",
+                "Try a more specific task or run without --apply to inspect the model response.",
+            )
         apply_patch(project_root, patch)
         applied = True
         if test_command:
@@ -122,7 +130,10 @@ def apply_patch(project_root: Path, patch: str) -> None:
         check=False,
     )
     if check.returncode != 0:
-        raise RuntimeError(f"Patch failed validation:\n{check.stderr or check.stdout}")
+        raise AgentError(
+            "The model returned a patch, but git rejected it during validation.",
+            (check.stderr or check.stdout).strip() or "Inspect the patch with a dry run and ask the model to regenerate it.",
+        )
 
     applied = subprocess.run(
         ["git", "apply", "--ignore-space-change", "--ignore-whitespace", "-"],
@@ -133,7 +144,10 @@ def apply_patch(project_root: Path, patch: str) -> None:
         check=False,
     )
     if applied.returncode != 0:
-        raise RuntimeError(f"Patch failed to apply:\n{applied.stderr or applied.stdout}")
+        raise AgentError(
+            "The patch passed validation but failed while applying.",
+            (applied.stderr or applied.stdout).strip() or "Check the worktree and retry with a fresh scan.",
+        )
 
 
 def run_test_command(project_root: Path, command: str) -> str:
@@ -147,5 +161,8 @@ def run_test_command(project_root: Path, command: str) -> str:
     )
     output = "\n".join(part for part in [result.stdout, result.stderr] if part)
     if result.returncode != 0:
-        raise RuntimeError(f"Test command failed with exit code {result.returncode}:\n{output}")
+        raise AgentError(
+            f"Test command failed with exit code {result.returncode}.",
+            output.strip() or "Run the test command manually for details.",
+        )
     return output

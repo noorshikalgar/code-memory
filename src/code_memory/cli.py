@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from datetime import datetime
 from pathlib import Path
 
 from .agent import run_agent
 from .constants import DEFAULT_MAX_CHUNKS, DEFAULT_MAX_LINES
+from .errors import CodeMemoryError
 from .llm import build_provider
 from .retrieval import format_context_markdown, retrieve_context
 from .scanner import scan_project
@@ -111,7 +113,7 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_agent(args: argparse.Namespace) -> int:
     project_root = find_project_root(Path.cwd())
-    provider = build_provider(args.provider, args.model, args.base_url)
+    provider = build_provider(args.provider, args.model, args.base_url, args.api_key)
     result = run_agent(
         project_root=project_root,
         task=args.task,
@@ -185,6 +187,7 @@ def build_parser() -> argparse.ArgumentParser:
     agent_parser.add_argument("--provider", choices=["ollama", "lm-studio", "openai-compatible"], default="ollama")
     agent_parser.add_argument("--model", default="qwen2.5-coder:7b")
     agent_parser.add_argument("--base-url", default=None)
+    agent_parser.add_argument("--api-key", default=None, help="API key for auth-enabled local servers.")
     agent_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     agent_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
     agent_parser.add_argument("--apply", action="store_true", help="Apply the returned unified diff patch.")
@@ -197,7 +200,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except CodeMemoryError as error:
+        print(error.format(), file=sys.stderr)
+        return 1
+    except OSError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

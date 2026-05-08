@@ -81,6 +81,33 @@ Use raw Markdown when you want to paste, pipe, or save the output:
 code-memory agent "fix the login redirect bug" --format markdown > agent-run.md
 ```
 
+Agent mode can call local tools when it needs more information. Read-only tools are enabled by default:
+
+- `list_dir` / `ls`
+- `read_file` with `start_line`, `end_line`, or `limit`
+- `file_info`
+- `search`
+
+Write and shell tools require explicit opt-in:
+
+```bash
+code-memory agent "create a short note file" --allow-tool-write
+code-memory agent "run tests and explain failures" --allow-bash
+```
+
+Write-capable tools:
+
+- `create_file`
+- `write_file`
+- `append_file`
+- `replace_in_file`
+
+Shell-capable tool:
+
+- `bash`
+
+All tool paths are contained inside the project root. Bash is disabled unless `--allow-bash` is present.
+
 Apply the returned patch:
 
 ```bash

@@ -32,6 +32,9 @@ code-memory agent "<task>"
 This retrieves context, sends it to the local model, and prints a proposed unified diff patch. It is a dry run by default.
 Agent output is rendered Markdown by default. Use `--format markdown` when stdout should be pasted or redirected cleanly.
 
+The agent can use local tools. Read-only tools are available by default: `list_dir`, `ls`, `read_file`, `file_info`, and `search`.
+Use `--allow-tool-write` for direct file write tools and `--allow-bash` for shell commands.
+
 To apply the model's patch:
 
 ```bash

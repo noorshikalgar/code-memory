@@ -17,6 +17,16 @@ class FakeProvider(LocalProvider):
         return self.response
 
 
+class SequenceProvider(LocalProvider):
+    def __init__(self, responses: list[str]) -> None:
+        self.responses = responses
+        self.messages: list[list[ChatMessage]] = []
+
+    def complete(self, messages: list[ChatMessage]) -> str:
+        self.messages.append(messages)
+        return self.responses.pop(0)
+
+
 def copy_fixture(tmp_path: Path) -> Path:
     fixture = Path(__file__).parent / "fixtures" / "sample-app"
     project = tmp_path / "sample-app"
@@ -78,6 +88,24 @@ def test_agent_read_only_task_does_not_require_patch(tmp_path: Path) -> None:
     assert result.response.startswith("agent.py")
     assert result.patch == ""
     assert not result.applied
+
+
+def test_agent_runs_tool_calls_before_final_answer(tmp_path: Path) -> None:
+    project = copy_fixture(tmp_path)
+    provider = SequenceProvider(
+        [
+            'Need the file.\n```json\n{"tool":"read_file","args":{"path":"src/tools.py","start_line":1,"end_line":2}}\n```',
+            "BuildPlanner is a small class used by the fixture.",
+        ]
+    )
+
+    result = run_agent(project, "read tools.py", provider, max_lines=80, max_chunks=2, max_tool_rounds=3)
+
+    assert result.response.startswith("BuildPlanner")
+    assert len(result.tool_results) == 1
+    assert result.tool_results[0]["ok"] is True
+    assert "class BuildPlanner" in result.tool_results[0]["output"]
+    assert "Tool results:" in provider.messages[-1][-1].content
 
 
 def test_agent_recreates_missing_task_memory_file(tmp_path: Path) -> None:

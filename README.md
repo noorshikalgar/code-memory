@@ -51,6 +51,14 @@ Use LM Studio or another OpenAI-compatible local server:
 code-memory agent "add signup validation" --provider lm-studio --model local-model --base-url http://localhost:1234/v1
 ```
 
+If LM Studio has authentication enabled, pass an API key:
+
+```bash
+code-memory agent "add signup validation" --provider lm-studio --model local-model --api-key lm-studio
+```
+
+You can also set `LM_STUDIO_API_KEY` or `CODE_MEMORY_API_KEY` instead of passing `--api-key`.
+
 Defaults:
 
 - Ollama URL: `http://localhost:11434`
@@ -58,6 +66,8 @@ Defaults:
 - Default model: `qwen2.5-coder:7b`
 
 Agent mode is safe by default: it prints the model response and proposed patch without applying it. Use `--apply` when you want `code-memory` to validate and apply the unified diff with `git apply`.
+
+Expected failures such as connection refused, unauthorized local servers, missing endpoints, invalid model responses, bad patches, and failing tests are reported as short `Error:` and `Hint:` messages instead of raw tracebacks.
 
 ## Storage
 

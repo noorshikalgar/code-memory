@@ -35,6 +35,8 @@ To use LM Studio:
 code-memory agent "<task>" --provider lm-studio --model local-model --base-url http://localhost:1234/v1
 ```
 
+If auth is enabled, use `--api-key <key>` or set `LM_STUDIO_API_KEY`.
+
 Use `--test "<command>"` with `--apply` when the project has a reliable test command.
 
 ## How To Read Context Packs

@@ -40,6 +40,10 @@ class Console:
         print(f"[....] {message}", file=self.stream)
         try:
             yield
+        except KeyboardInterrupt:
+            elapsed = time.monotonic() - start
+            print(f"[stop] {message} cancelled ({elapsed:.1f}s)", file=self.stream)
+            raise
         except Exception:
             elapsed = time.monotonic() - start
             print(f"[fail] {message} ({elapsed:.1f}s)", file=self.stream)

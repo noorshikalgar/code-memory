@@ -4,6 +4,7 @@ import shutil
 from pathlib import Path
 
 from code_memory.cli import main
+from code_memory.ui import Console
 
 
 def copy_fixture(tmp_path: Path) -> Path:
@@ -44,3 +45,17 @@ def test_status_render_output_is_not_raw_markdown(capsys) -> None:
     assert code == 0
     assert "code-memory status" in captured.out
     assert "| Field | Value |" not in captured.out
+
+
+def test_progress_step_marks_keyboard_interrupt_as_cancelled(capsys) -> None:
+    console = Console()
+
+    try:
+        with console.step("Long task"):
+            raise KeyboardInterrupt
+    except KeyboardInterrupt:
+        pass
+
+    captured = capsys.readouterr()
+    assert "[stop] Long task cancelled" in captured.err
+    assert "[fail]" not in captured.err

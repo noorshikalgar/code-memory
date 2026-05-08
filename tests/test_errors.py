@@ -61,3 +61,17 @@ def test_cli_catches_expected_errors(monkeypatch: pytest.MonkeyPatch, capsys: py
     assert "Error:" in captured.err
     assert "Authentication is enabled" in captured.err
     assert "Traceback" not in captured.err
+
+
+def test_cli_handles_keyboard_interrupt(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    def interrupted(*args: object, **kwargs: object) -> object:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("code_memory.cli.cmd_status", interrupted)
+
+    code = main(["status"])
+    captured = capsys.readouterr()
+
+    assert code == 130
+    assert "Cancelled by user." in captured.err
+    assert "Traceback" not in captured.err

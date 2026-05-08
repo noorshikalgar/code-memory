@@ -15,10 +15,18 @@ code-memory remember --task "<task>" --files "file1,file2" --note "<what changed
 
 ## Local Agent Mode
 
+Set project-local defaults first when you use the same local server repeatedly:
+
+```bash
+code-memory config set provider lm-studio
+code-memory config set model qwen/qwen3.5-9b
+code-memory config set base_url http://localhost:1234/v1
+```
+
 For a local model workflow, run:
 
 ```bash
-code-memory agent "<task>" --provider ollama --model qwen2.5-coder:7b
+code-memory agent "<task>"
 ```
 
 This retrieves context, sends it to the local model, and prints a proposed unified diff patch. It is a dry run by default.

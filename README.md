@@ -25,6 +25,34 @@ code-memory update-summary src/userService.ts
 code-memory remember --task "Refactor loader" --files "src/userService.ts" --note "Simplified user loading"
 ```
 
+## Config
+
+Save project-local defaults so you do not have to repeat provider flags:
+
+```bash
+code-memory config set provider lm-studio
+code-memory config set model qwen/qwen3.5-9b
+code-memory config set base_url http://localhost:1234/v1
+code-memory config view
+```
+
+Then run:
+
+```bash
+code-memory agent "read agent.py and scanner.py and tell me what they do"
+```
+
+Useful config commands:
+
+```bash
+code-memory config view --format json
+code-memory config path
+code-memory config edit
+code-memory config unset base_url
+```
+
+Config is stored in `.code-memory/config.json`. CLI flags still override config for a single run.
+
 ## Local Agent Mode
 
 `code-memory agent` connects to a local model server, retrieves a context pack, and asks the model to return a unified diff patch.

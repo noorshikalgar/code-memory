@@ -19,7 +19,7 @@ code-memory status
 code-memory ask "change the user service loader" --max-lines 160 --max-chunks 3
 code-memory context "update SessionService token" --format markdown
 code-memory scan . --format markdown
-code-memory status --format markdown
+code-memory status --format render
 code-memory read src/userService.ts
 code-memory update-summary src/userService.ts
 code-memory remember --task "Refactor loader" --files "src/userService.ts" --note "Simplified user loading"
@@ -35,16 +35,22 @@ Dry-run with Ollama:
 code-memory agent "fix the login redirect bug" --provider ollama --model qwen2.5-coder:7b
 ```
 
-Agent output defaults to Markdown and progress is printed to stderr:
+Agent output defaults to rendered Markdown in the terminal and progress is printed to stderr:
 
 ```bash
-code-memory agent "fix the login redirect bug" --format markdown
+code-memory agent "fix the login redirect bug"
 ```
 
 Disable progress for scripts:
 
 ```bash
 code-memory agent "fix the login redirect bug" --no-progress
+```
+
+Use raw Markdown when you want to paste, pipe, or save the output:
+
+```bash
+code-memory agent "fix the login redirect bug" --format markdown > agent-run.md
 ```
 
 Apply the returned patch:
@@ -85,12 +91,13 @@ Expected failures such as connection refused, unauthorized local servers, missin
 
 ## CLI Output
 
-Commands that produce reusable context keep Markdown on stdout. Progress indicators go to stderr so the Markdown can be piped or pasted cleanly.
+Commands that produce reusable context can print raw Markdown or render it in the terminal. Progress indicators go to stderr so raw Markdown can be piped or pasted cleanly.
 
 ```bash
 code-memory scan . --format markdown > scan.md
 code-memory context "fix auth" --format markdown > context.md
 code-memory agent "fix auth" --format markdown > agent-run.md
+code-memory agent "fix auth" --format render
 ```
 
 Use `--no-progress` on `scan` and `agent` when running in scripts.

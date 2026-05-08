@@ -22,7 +22,7 @@ code-memory agent "<task>" --provider ollama --model qwen2.5-coder:7b
 ```
 
 This retrieves context, sends it to the local model, and prints a proposed unified diff patch. It is a dry run by default.
-Agent output is Markdown by default. Progress is written to stderr so stdout can be pasted or redirected cleanly.
+Agent output is rendered Markdown by default. Use `--format markdown` when stdout should be pasted or redirected cleanly.
 
 To apply the model's patch:
 

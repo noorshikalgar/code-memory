@@ -35,3 +35,12 @@ def test_scan_can_disable_progress(tmp_path: Path, capsys) -> None:
     assert code == 0
     assert captured.out.startswith("# Scan Complete")
     assert captured.err == ""
+
+
+def test_status_render_output_is_not_raw_markdown(capsys) -> None:
+    code = main(["status", "--format", "render"])
+    captured = capsys.readouterr()
+
+    assert code == 0
+    assert "code-memory status" in captured.out
+    assert "| Field | Value |" not in captured.out

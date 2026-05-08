@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
 
 from .agent import run_agent
+from .config import config_path, edit_config, load_config, set_config_value, unset_config_value
 from .constants import DEFAULT_MAX_CHUNKS, DEFAULT_MAX_LINES
 from .errors import CodeMemoryError
 from .llm import build_provider
@@ -121,8 +123,18 @@ def cmd_status(args: argparse.Namespace) -> int:
 
 def cmd_agent(args: argparse.Namespace) -> int:
     project_root = find_project_root(Path.cwd())
-    provider = build_provider(args.provider, args.model, args.base_url, args.api_key)
-    console = Console(enabled=not args.no_progress)
+    config = load_config(project_root)
+    provider_name = args.provider or config["provider"]
+    model = args.model or config["model"]
+    base_url = args.base_url if args.base_url is not None else config["base_url"]
+    api_key = args.api_key if args.api_key is not None else config["api_key"]
+    output_format = args.format or config["format"]
+    max_lines = args.max_lines if args.max_lines is not None else config["max_lines"]
+    max_chunks = args.max_chunks if args.max_chunks is not None else config["max_chunks"]
+    no_progress = args.no_progress or bool(config["no_progress"])
+
+    provider = build_provider(provider_name, model, base_url, api_key)
+    console = Console(enabled=not no_progress)
     completed_phases: set[str] = set()
 
     def progress(phase: str, message: str) -> None:
@@ -134,14 +146,59 @@ def cmd_agent(args: argparse.Namespace) -> int:
             project_root=project_root,
             task=args.task,
             provider=provider,
-            max_lines=args.max_lines,
-            max_chunks=args.max_chunks,
+            max_lines=max_lines,
+            max_chunks=max_chunks,
             apply=args.apply,
             test_command=args.test,
             scan=not args.no_scan,
             progress=progress,
         )
-    output_result(format_agent_result_markdown(result, completed_phases), args.format, fallback_text=format_agent_result_text(result))
+    output_result(format_agent_result_markdown(result, completed_phases), output_format, fallback_text=format_agent_result_text(result))
+    return 0
+
+
+def cmd_config_view(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    config = load_config(project_root)
+    config["path"] = str(config_path(project_root))
+    visible_config = redact_config(config)
+    if args.format == "json":
+        print(json.dumps(visible_config, indent=2, sort_keys=True))
+    elif args.format == "markdown":
+        print(format_config_markdown(visible_config))
+    elif args.format == "render":
+        render_markdown(format_config_markdown(visible_config))
+    else:
+        print(format_config_text(visible_config))
+    return 0
+
+
+def cmd_config_set(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    path = set_config_value(project_root, args.key, args.value)
+    print(f"Set {args.key} in {path}")
+    return 0
+
+
+def cmd_config_unset(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    path = unset_config_value(project_root, args.key)
+    print(f"Unset {args.key} in {path}")
+    return 0
+
+
+def cmd_config_path(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    print(config_path(project_root))
+    return 0
+
+
+def cmd_config_edit(args: argparse.Namespace) -> int:
+    project_root = find_project_root(Path.cwd())
+    path = edit_config(project_root)
+    print(f"Config file: {path}")
+    if not (Path(path).exists()):
+        return 0
     return 0
 
 
@@ -245,6 +302,22 @@ def format_agent_result_markdown(result: object, completed_phases: set[str]) -> 
     return "\n".join(lines)
 
 
+def format_config_text(config: dict[str, object]) -> str:
+    return "\n".join(f"{key}: {value}" for key, value in config.items())
+
+
+def format_config_markdown(config: dict[str, object]) -> str:
+    rows = [[key, value] for key, value in config.items()]
+    return "\n".join(["# code-memory config", "", markdown_table(["Key", "Value"], rows)])
+
+
+def redact_config(config: dict[str, object]) -> dict[str, object]:
+    redacted = config.copy()
+    if redacted.get("api_key"):
+        redacted["api_key"] = "<hidden>"
+    return redacted
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="code-memory", description="Local coding-memory for small LLM workflows.")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -292,18 +365,40 @@ def build_parser() -> argparse.ArgumentParser:
 
     agent_parser = subparsers.add_parser("agent", help="Ask a local LLM to propose or apply a coding patch.")
     agent_parser.add_argument("task")
-    agent_parser.add_argument("--provider", choices=["ollama", "lm-studio", "openai-compatible"], default="ollama")
-    agent_parser.add_argument("--model", default="qwen2.5-coder:7b")
+    agent_parser.add_argument("--provider", choices=["ollama", "lm-studio", "openai-compatible"], default=None)
+    agent_parser.add_argument("--model", default=None)
     agent_parser.add_argument("--base-url", default=None)
     agent_parser.add_argument("--api-key", default=None, help="API key for auth-enabled local servers.")
-    agent_parser.add_argument("--format", choices=["text", "markdown", "render"], default="render")
-    agent_parser.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
-    agent_parser.add_argument("--max-chunks", type=int, default=DEFAULT_MAX_CHUNKS)
+    agent_parser.add_argument("--format", choices=["text", "markdown", "render"], default=None)
+    agent_parser.add_argument("--max-lines", type=int, default=None)
+    agent_parser.add_argument("--max-chunks", type=int, default=None)
     agent_parser.add_argument("--apply", action="store_true", help="Apply the returned unified diff patch.")
     agent_parser.add_argument("--test", default=None, help="Run this test command after applying the patch.")
     agent_parser.add_argument("--no-scan", action="store_true", help="Use existing memory without scanning first.")
     agent_parser.add_argument("--no-progress", action="store_true", help="Disable progress output.")
     agent_parser.set_defaults(func=cmd_agent)
+
+    config_parser = subparsers.add_parser("config", help="View and edit project-local defaults.")
+    config_subparsers = config_parser.add_subparsers(dest="config_command", required=True)
+
+    config_view = config_subparsers.add_parser("view", help="Show effective config.")
+    config_view.add_argument("--format", choices=["text", "json", "markdown", "render"], default="render")
+    config_view.set_defaults(func=cmd_config_view)
+
+    config_set = config_subparsers.add_parser("set", help="Set a config key.")
+    config_set.add_argument("key")
+    config_set.add_argument("value")
+    config_set.set_defaults(func=cmd_config_set)
+
+    config_unset = config_subparsers.add_parser("unset", help="Remove a config key.")
+    config_unset.add_argument("key")
+    config_unset.set_defaults(func=cmd_config_unset)
+
+    config_path_parser = config_subparsers.add_parser("path", help="Print config file path.")
+    config_path_parser.set_defaults(func=cmd_config_path)
+
+    config_edit = config_subparsers.add_parser("edit", help="Open config in $VISUAL or $EDITOR, or print its path.")
+    config_edit.set_defaults(func=cmd_config_edit)
     return parser
 
 
